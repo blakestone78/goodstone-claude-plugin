@@ -81,6 +81,9 @@ def run_youtube_search(query: str, max_results: int = 20) -> list[VideoResult]:
         "--no-warnings",
         "--quiet",
         "--dateafter", date_cutoff,
+        # Use Android client to bypass bot detection
+        "--extractor-args", "youtube:player_client=android",
+        "--user-agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
     ]
 
     try:
