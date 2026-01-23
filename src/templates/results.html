@@ -15,7 +15,7 @@
         {% for insight in insights %}
             {% if insight == "" %}
                 <li class="spacer"></li>
-            {% elif insight.startswith("STRATEGIC") or insight.startswith("TACTICAL") %}
+            {% elif insight.endswith(":") and insight.isupper() %}
                 <li class="section-header">{{ insight }}</li>
             {% elif insight.startswith("→") %}
                 <li class="recommendation">{{ insight }}</li>
