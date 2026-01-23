@@ -46,7 +46,7 @@ def run_youtube_search(query: str, max_results: int = 10) -> list[VideoResult]:
         # Calculate date 30 days ago for filtering
         date_cutoff = (datetime.now() - timedelta(days=30)).isoformat() + "Z"
 
-        # Search for videos
+        # Search for videos (English only)
         search_response = youtube.search().list(
             q=query,
             part="id,snippet",
@@ -54,6 +54,8 @@ def run_youtube_search(query: str, max_results: int = 10) -> list[VideoResult]:
             order="viewCount",
             publishedAfter=date_cutoff,
             maxResults=max_results,
+            relevanceLanguage="en",  # Prefer English content
+            regionCode="US",  # Focus on US region
         ).execute()
 
         video_ids = [item["id"]["videoId"] for item in search_response.get("items", [])]
