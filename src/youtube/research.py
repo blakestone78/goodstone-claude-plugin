@@ -1,49 +1,16 @@
-"""YouTube research logic using yt-dlp."""
+"""YouTube research logic using YouTube Data API."""
 
 from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Optional
 
 import anthropic
-
-
-def _find_ytdlp() -> str:
-    """Find yt-dlp executable path."""
-    # Check if yt-dlp is in PATH
-    ytdlp = shutil.which("yt-dlp")
-    if ytdlp:
-        print(f"DEBUG: Found yt-dlp in PATH: {ytdlp}")
-        return ytdlp
-
-    # Check virtual environment (for deployed containers)
-    venv_paths = [
-        Path("/app/.venv/bin/yt-dlp"),  # Fly.io container path
-        Path(".venv/bin/yt-dlp"),  # Relative venv path
-        Path(sys.prefix) / "bin" / "yt-dlp",  # Current interpreter's venv
-    ]
-    for venv_path in venv_paths:
-        print(f"DEBUG: Checking venv path: {venv_path} exists={venv_path.exists()}")
-        if venv_path.exists():
-            print(f"DEBUG: Found yt-dlp at: {venv_path}")
-            return str(venv_path)
-
-    # Check common locations for user-installed packages (macOS)
-    user_bin = Path.home() / "Library" / "Python" / f"{sys.version_info.major}.{sys.version_info.minor}" / "bin" / "yt-dlp"
-    if user_bin.exists():
-        return str(user_bin)
-
-    # Fallback to just yt-dlp and hope it works
-    print("DEBUG: Falling back to 'yt-dlp'")
-    return "yt-dlp"
+from googleapiclient.discovery import build
 
 
 @dataclass
@@ -57,9 +24,9 @@ class VideoResult:
     upload_date: str
 
 
-def run_youtube_search(query: str, max_results: int = 20) -> list[VideoResult]:
+def run_youtube_search(query: str, max_results: int = 10) -> list[VideoResult]:
     """
-    Execute yt-dlp search and return video results.
+    Execute YouTube API search and return video results.
 
     Args:
         query: Search query string
@@ -68,82 +35,97 @@ def run_youtube_search(query: str, max_results: int = 20) -> list[VideoResult]:
     Returns:
         List of VideoResult objects
     """
-    ytdlp_path = _find_ytdlp()
-
-    # Calculate date 30 days ago for filtering
-    date_cutoff = (datetime.now() - timedelta(days=30)).strftime("%Y%m%d")
-
-    cmd = [
-        ytdlp_path,
-        f"ytsearch{max_results}:{query}",
-        "--dump-json",
-        "--skip-download",
-        "--no-warnings",
-        "--quiet",
-        # Use mobile web player to hopefully bypass bot detection
-        "--extractor-args", "youtube:player_client=mweb",
-    ]
+    api_key = os.environ.get("YOUTUBE_API_KEY")
+    if not api_key:
+        print("DEBUG: YOUTUBE_API_KEY not set")
+        return []
 
     try:
-        print(f"DEBUG: Running command: {' '.join(cmd)}")
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        print(f"DEBUG: Return code: {result.returncode}")
-        print(f"DEBUG: Stdout length: {len(result.stdout)}")
-        if result.stderr:
-            print(f"DEBUG: Stderr: {result.stderr[:500]}")
+        youtube = build("youtube", "v3", developerKey=api_key)
+
+        # Calculate date 30 days ago for filtering
+        date_cutoff = (datetime.now() - timedelta(days=30)).isoformat() + "Z"
+
+        # Search for videos
+        search_response = youtube.search().list(
+            q=query,
+            part="id,snippet",
+            type="video",
+            order="viewCount",
+            publishedAfter=date_cutoff,
+            maxResults=max_results,
+        ).execute()
+
+        video_ids = [item["id"]["videoId"] for item in search_response.get("items", [])]
+
+        if not video_ids:
+            print(f"DEBUG: No videos found for query: {query}")
+            return []
+
+        # Get video details (view count, duration)
+        videos_response = youtube.videos().list(
+            part="snippet,statistics,contentDetails",
+            id=",".join(video_ids),
+        ).execute()
 
         videos = []
-        for line in result.stdout.strip().split("\n"):
-            if not line:
-                continue
-            try:
-                data = json.loads(line)
-                videos.append(VideoResult(
-                    title=data.get("title", "Unknown"),
-                    channel=data.get("channel", data.get("uploader", "Unknown")),
-                    views=data.get("view_count", 0) or 0,
-                    duration=_format_duration(data.get("duration", 0)),
-                    url=f"https://www.youtube.com/watch?v={data.get('id', '')}",
-                    upload_date=_format_date(data.get("upload_date", "")),
-                ))
-            except json.JSONDecodeError:
-                continue
+        for item in videos_response.get("items", []):
+            snippet = item.get("snippet", {})
+            statistics = item.get("statistics", {})
+            content_details = item.get("contentDetails", {})
 
+            videos.append(VideoResult(
+                title=snippet.get("title", "Unknown"),
+                channel=snippet.get("channelTitle", "Unknown"),
+                views=int(statistics.get("viewCount", 0)),
+                duration=_parse_duration(content_details.get("duration", "")),
+                url=f"https://www.youtube.com/watch?v={item['id']}",
+                upload_date=_format_date(snippet.get("publishedAt", "")),
+            ))
+
+        print(f"DEBUG: Found {len(videos)} videos for query: {query}")
         return videos
 
-    except subprocess.TimeoutExpired:
-        return []
-    except Exception:
+    except Exception as e:
+        print(f"DEBUG: YouTube API error: {e}")
         return []
 
 
-def _format_duration(seconds: Optional[int]) -> str:
-    """Format duration in seconds to MM:SS or HH:MM:SS."""
-    if not seconds:
+def _parse_duration(duration: str) -> str:
+    """Parse ISO 8601 duration to readable format."""
+    if not duration:
         return "N/A"
 
-    hours, remainder = divmod(int(seconds), 3600)
-    minutes, secs = divmod(remainder, 60)
+    # Duration format: PT#H#M#S
+    duration = duration.replace("PT", "")
+    hours = 0
+    minutes = 0
+    seconds = 0
+
+    if "H" in duration:
+        hours, duration = duration.split("H")
+        hours = int(hours)
+    if "M" in duration:
+        minutes, duration = duration.split("M")
+        minutes = int(minutes)
+    if "S" in duration:
+        seconds = int(duration.replace("S", ""))
 
     if hours > 0:
-        return f"{hours}:{minutes:02d}:{secs:02d}"
-    return f"{minutes}:{secs:02d}"
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
 
 
 def _format_date(date_str: str) -> str:
-    """Format YYYYMMDD to readable date."""
-    if not date_str or len(date_str) != 8:
+    """Format ISO date to readable format."""
+    if not date_str:
         return "Unknown"
 
     try:
-        return f"{date_str[4:6]}/{date_str[6:8]}/{date_str[:4]}"
+        dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+        return dt.strftime("%m/%d/%Y")
     except Exception:
-        return date_str
+        return date_str[:10] if len(date_str) >= 10 else date_str
 
 
 def get_jewelry_research() -> dict:
@@ -163,7 +145,7 @@ def get_jewelry_research() -> dict:
     all_videos: list[VideoResult] = []
     seen_urls = set()
 
-    # Run searches in parallel (10 results each for speed)
+    # Run searches in parallel
     with ThreadPoolExecutor(max_workers=len(queries)) as executor:
         futures = {executor.submit(run_youtube_search, query, 10): query for query in queries}
         for future in as_completed(futures):
@@ -196,7 +178,7 @@ def get_jewelry_research() -> dict:
 def _generate_insights(videos: list[VideoResult]) -> list[str]:
     """Generate AI-powered insights from top performing videos."""
     if not videos:
-        return ["No videos found to analyze."]
+        return ["No videos found to analyze. Make sure YOUTUBE_API_KEY is set."]
 
     # Basic stats
     insights = []
