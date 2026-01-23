@@ -13,7 +13,15 @@
     <h2>Key Insights</h2>
     <ul class="insights-list">
         {% for insight in insights %}
-        <li>{{ insight }}</li>
+            {% if insight == "" %}
+                <li class="spacer"></li>
+            {% elif insight.startswith("STRATEGIC") or insight.startswith("TACTICAL") %}
+                <li class="section-header">{{ insight }}</li>
+            {% elif insight.startswith("→") %}
+                <li class="recommendation">{{ insight }}</li>
+            {% else %}
+                <li>{{ insight }}</li>
+            {% endif %}
         {% endfor %}
     </ul>
 </section>

@@ -204,6 +204,24 @@ main {
     border-bottom: none;
 }
 
+.insights-list li.spacer {
+    padding: 0.5rem 0;
+    border-bottom: none;
+}
+
+.insights-list li.section-header {
+    color: var(--accent);
+    font-weight: 500;
+    padding-top: 1.25rem;
+    border-bottom: none;
+    letter-spacing: 0.05em;
+}
+
+.insights-list li.recommendation {
+    padding-left: 1rem;
+    color: var(--text-primary);
+}
+
 /* Suggestions Section */
 .suggestions {
     margin-bottom: 3rem;
