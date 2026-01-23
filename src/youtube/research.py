@@ -15,19 +15,14 @@ import re
 
 
 def _is_english_title(title: str) -> bool:
-    """Check if title is primarily English (no non-Latin scripts)."""
-    # Remove common symbols and numbers
-    # Check if remaining text is mostly Latin characters
-    # This filters out Arabic, Thai, Farsi, Chinese, Korean, etc.
-    latin_pattern = re.compile(r'^[\x00-\x7F\u00C0-\u024F\u1E00-\u1EFF]+$')
-    # Remove emojis and special symbols for the check
-    cleaned = re.sub(r'[^\w\s]', '', title)
-    cleaned = cleaned.replace(' ', '')
-    if not cleaned:
+    """Check if title is English only (ASCII characters only)."""
+    # Reject any title with non-ASCII characters
+    # This filters out Turkish (ı, ş, ğ, ü, ö, ç), Arabic, Thai, Farsi, etc.
+    try:
+        title.encode('ascii')
         return True
-    # At least 80% should be Latin characters
-    latin_chars = sum(1 for c in cleaned if ord(c) < 0x0250 or (0x1E00 <= ord(c) <= 0x1EFF))
-    return latin_chars / len(cleaned) >= 0.8
+    except UnicodeEncodeError:
+        return False
 
 
 @dataclass
