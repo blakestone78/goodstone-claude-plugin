@@ -23,7 +23,17 @@ def _find_ytdlp() -> str:
     if ytdlp:
         return ytdlp
 
-    # Check common locations for user-installed packages
+    # Check virtual environment (for deployed containers)
+    venv_paths = [
+        Path("/app/.venv/bin/yt-dlp"),  # Fly.io container path
+        Path(".venv/bin/yt-dlp"),  # Relative venv path
+        Path(sys.prefix) / "bin" / "yt-dlp",  # Current interpreter's venv
+    ]
+    for venv_path in venv_paths:
+        if venv_path.exists():
+            return str(venv_path)
+
+    # Check common locations for user-installed packages (macOS)
     user_bin = Path.home() / "Library" / "Python" / f"{sys.version_info.major}.{sys.version_info.minor}" / "bin" / "yt-dlp"
     if user_bin.exists():
         return str(user_bin)
