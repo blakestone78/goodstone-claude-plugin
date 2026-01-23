@@ -21,6 +21,7 @@ def _find_ytdlp() -> str:
     # Check if yt-dlp is in PATH
     ytdlp = shutil.which("yt-dlp")
     if ytdlp:
+        print(f"DEBUG: Found yt-dlp in PATH: {ytdlp}")
         return ytdlp
 
     # Check virtual environment (for deployed containers)
@@ -30,7 +31,9 @@ def _find_ytdlp() -> str:
         Path(sys.prefix) / "bin" / "yt-dlp",  # Current interpreter's venv
     ]
     for venv_path in venv_paths:
+        print(f"DEBUG: Checking venv path: {venv_path} exists={venv_path.exists()}")
         if venv_path.exists():
+            print(f"DEBUG: Found yt-dlp at: {venv_path}")
             return str(venv_path)
 
     # Check common locations for user-installed packages (macOS)
@@ -39,6 +42,7 @@ def _find_ytdlp() -> str:
         return str(user_bin)
 
     # Fallback to just yt-dlp and hope it works
+    print("DEBUG: Falling back to 'yt-dlp'")
     return "yt-dlp"
 
 
@@ -80,12 +84,17 @@ def run_youtube_search(query: str, max_results: int = 20) -> list[VideoResult]:
     ]
 
     try:
+        print(f"DEBUG: Running command: {' '.join(cmd)}")
         result = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
             timeout=60,
         )
+        print(f"DEBUG: Return code: {result.returncode}")
+        print(f"DEBUG: Stdout length: {len(result.stdout)}")
+        if result.stderr:
+            print(f"DEBUG: Stderr: {result.stderr[:500]}")
 
         videos = []
         for line in result.stdout.strip().split("\n"):
