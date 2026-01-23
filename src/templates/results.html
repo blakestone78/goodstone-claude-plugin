@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Research Results - Goodstone{% endblock %}
+
+{% block content %}
+<section class="results-header">
+    <h1>YouTube Research Results</h1>
+    <p class="subtitle">Analyzed {{ total_searched }} videos, showing top 10 by views</p>
+    <a href="/" class="btn-secondary">← Back to Home</a>
+</section>
+
+<section class="insights">
+    <h2>Key Insights</h2>
+    <ul class="insights-list">
+        {% for insight in insights %}
+        <li>{{ insight }}</li>
+        {% endfor %}
+    </ul>
+</section>
+
+<section class="suggestions">
+    <h2>Suggested Video Ideas for Goodstone</h2>
+    <div class="suggestions-grid">
+        {% for suggestion in suggestions %}
+        <div class="suggestion-card">
+            <h3>{{ suggestion.title }}</h3>
+            <p class="description">{{ suggestion.description }}</p>
+            <p class="why"><strong>Why:</strong> {{ suggestion.why }}</p>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="top-videos">
+    <h2>Top 10 Performing Videos</h2>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Title</th>
+                    <th>Channel</th>
+                    <th>Views</th>
+                    <th>Duration</th>
+                    <th>Link</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for video in videos %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td class="title-cell">{{ video.title }}</td>
+                    <td>{{ video.channel }}</td>
+                    <td class="views">{{ "{:,}".format(video.views) }}</td>
+                    <td>{{ video.duration }}</td>
+                    <td><a href="{{ video.url }}" target="_blank" rel="noopener">Watch →</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="actions">
+    <a href="/research" class="btn-primary">
+        <span class="btn-text">Run Again</span>
+        <span class="btn-icon">↻</span>
+    </a>
+</section>
+{% endblock %}
