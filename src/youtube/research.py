@@ -15,14 +15,32 @@ import re
 
 
 def _is_english_title(title: str) -> bool:
-    """Check if title is English only (ASCII characters only)."""
-    # Reject any title with non-ASCII characters
-    # This filters out Turkish (ı, ş, ğ, ü, ö, ç), Arabic, Thai, Farsi, etc.
-    try:
-        title.encode('ascii')
-        return True
-    except UnicodeEncodeError:
+    """Check if title is English (Latin alphabet, allows smart quotes and emojis)."""
+    # Normalize smart quotes and common unicode punctuation to ASCII
+    title_normalized = title
+    # Replace smart quotes with regular quotes
+    title_normalized = title_normalized.replace(''', "'").replace(''', "'")
+    title_normalized = title_normalized.replace('"', '"').replace('"', '"')
+    title_normalized = title_normalized.replace('–', '-').replace('—', '-')
+
+    # Remove emojis and other symbols for the check (keep only letters)
+    letters_only = re.sub(r'[^a-zA-Z\u00C0-\u00FF]', '', title_normalized)
+
+    if not letters_only:
         return False
+
+    # Check if letters are Latin alphabet (a-z, A-Z, and extended Latin like é, ñ)
+    # Block Arabic, Hebrew, Thai, Chinese, Japanese, Korean, Cyrillic, Turkish special chars
+    for char in letters_only:
+        code = ord(char)
+        # Allow basic Latin (A-Z, a-z) and some extended Latin (accents common in English loanwords)
+        # But block Turkish special: ı (0x131), İ (0x130), ş (0x15F), Ş (0x15E), ğ (0x11F), Ğ (0x11E)
+        if code > 0x024F:  # Beyond extended Latin
+            return False
+        if char in 'ıİşŞğĞ':  # Turkish specific
+            return False
+
+    return True
 
 
 @dataclass
@@ -165,9 +183,9 @@ def get_jewelry_research() -> dict:
     all_videos: list[VideoResult] = []
     seen_urls = set()
 
-    # Run searches in parallel
+    # Run searches in parallel (fetch 25 each to account for non-English filtering)
     with ThreadPoolExecutor(max_workers=len(queries)) as executor:
-        futures = {executor.submit(run_youtube_search, query, 10): query for query in queries}
+        futures = {executor.submit(run_youtube_search, query, 25): query for query in queries}
         for future in as_completed(futures):
             results = future.result()
             for video in results:
