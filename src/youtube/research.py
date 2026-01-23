@@ -11,6 +11,23 @@ from typing import Optional
 
 import anthropic
 from googleapiclient.discovery import build
+import re
+
+
+def _is_english_title(title: str) -> bool:
+    """Check if title is primarily English (no non-Latin scripts)."""
+    # Remove common symbols and numbers
+    # Check if remaining text is mostly Latin characters
+    # This filters out Arabic, Thai, Farsi, Chinese, Korean, etc.
+    latin_pattern = re.compile(r'^[\x00-\x7F\u00C0-\u024F\u1E00-\u1EFF]+$')
+    # Remove emojis and special symbols for the check
+    cleaned = re.sub(r'[^\w\s]', '', title)
+    cleaned = cleaned.replace(' ', '')
+    if not cleaned:
+        return True
+    # At least 80% should be Latin characters
+    latin_chars = sum(1 for c in cleaned if ord(c) < 0x0250 or (0x1E00 <= ord(c) <= 0x1EFF))
+    return latin_chars / len(cleaned) >= 0.8
 
 
 @dataclass
@@ -76,8 +93,14 @@ def run_youtube_search(query: str, max_results: int = 10) -> list[VideoResult]:
             statistics = item.get("statistics", {})
             content_details = item.get("contentDetails", {})
 
+            title = snippet.get("title", "Unknown")
+
+            # Skip non-English titles
+            if not _is_english_title(title):
+                continue
+
             videos.append(VideoResult(
-                title=snippet.get("title", "Unknown"),
+                title=title,
                 channel=snippet.get("channelTitle", "Unknown"),
                 views=int(statistics.get("viewCount", 0)),
                 duration=_parse_duration(content_details.get("duration", "")),
